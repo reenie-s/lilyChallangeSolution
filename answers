@@ -1,0 +1,91 @@
+
+--Step 1 create tables  
+
+SET  client_encoding to 'UTF8'; -- because I am using windowns 
+
+DROP TABLE IF EXISTS goalsScored;
+DROP TABLE IF EXISTS results;
+DROP TABLE IF EXISTS shootouts;
+
+
+CREATE TABLE goalsScored(
+date DATE,
+home_team VARCHAR(50),
+away_team VARCHAR(50),
+team VARCHAR(50),
+scorer VARCHAR(50),
+minute INT,
+own_goal BOOLEAN,
+penalty BOOLEAN
+);
+
+
+CREATE TABLE results(
+date DATE,
+home_team VARCHAR(50),
+away_team VARCHAR(50),
+home_score INT,
+away_score INT,
+tournament VARCHAR(100),
+city VARCHAR(50),
+country VARCHAR(50),
+neutral BOOLEAN
+);
+
+CREATE TABLE shootouts(
+date DATE,
+home_team VARCHAR(50),
+away_team VARCHAR(50),
+winner VARCHAR(50),
+first_shooter VARCHAR(50)
+);
+
+-- Step 2 inserting data into tables
+\copy goalsScored FROM 'C:\Users\renas\Documents\dataChallange\DataEngineer-Challenge-master\goalscorers.csv' DELIMITER ',' CSV HEADER NULL 'NA';
+\copy results FROM 'C:\Users\renas\Documents\dataChallange\DataEngineer-Challenge-master\results.csv' DELIMITER ',' CSV HEADER NULL 'NA';
+\copy shootouts FROM 'C:\Users\renas\Documents\dataChallange\DataEngineer-Challenge-master\shootouts.csv' DELIMITER ',' CSV HEADER NULL 'NA';
+    -- goalsScored.cvs has NA in a the minute column (replace NA with null)
+
+-- Step 3 checking if data is loaded
+SELECT * FROM goalsScored LIMIT 5;
+SELECT * FROM results LIMIT 5;
+SELECT * FROM shootouts LIMIT 5;
+
+-- Step 4 answering questions:
+
+-- Create a query that calculates the average number of goals per game between 1900 and 2000.
+
+SELECT AVG(home_score + away_score) AS avg_goals_per_game
+FROM results
+WHERE date BETWEEN '1900-01-01' AND '2000-12-31';
+
+/* avg_goals_per_game
+--------------------
+ 3.0704284750337382
+(1 row)*/
+
+-- Create a query that counts the number of shootouts wins by country and arrange in alphabetical order.
+SELECT winner, COUNT(*) FROM shootouts 
+GROUP BY winner
+ORDER BY winner ASC;
+
+--Create a reliable key that allows the joining together of goal scorers, results, and shootouts.
+ALTER TABLE goalsScored ADD COLUMN match_id SERIAL;
+ALTER TABLE results ADD COLUMN match_id SERIAL;
+ALTER TABLE shootouts ADD COLUMN match_id SERIAL;
+
+SELECT r.match_id FROM results r INNER JOIN goalsScored g ON r.match_id = g.match_id INNER JOIN shootouts sh ON r.match_id = sh.match_id LIMIT 10;
+
+-- Create a query that identifies which teams have won a penalty shootout after a 1-1 draw.
+SELECT sh.winner FROM shootouts sh INNER JOIN results r ON sh.match_id = r.match_id
+WHERE r.home_score = 1 AND r.away_score = 1;
+
+-- Create a query that identifies the top goal scorer by tournament, and what percentage that equates to for all goals scored in the tournament.
+SELECT * FROM (
+SELECT r.tournament, g.scorer, COUNT(*) AS goals_scored,
+    COUNT(*) *100/SUM(COUNT(*)) OVER (PARTITION BY r.tournament) AS maxGoals 
+FROM goalsScored g
+INNER JOIN results r ON g.match_id = r.match_id
+GROUP BY r.tournament, g.scorer
+) subquery
+WHERE goals_scored = maxGoals;
